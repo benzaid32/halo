@@ -266,10 +266,10 @@ A second run to an output exits before the input loads while another bakes it wi
 serialized.
 
 The tool writes intermediate tokenized rows, filter indices, labels and packs to a scratch directory under
-`HF_DATASETS_CACHE`. For ordinary raw-text input it checks mask lengths and single-token rejection markers in Arrow;
-if every document survived, it uses the tokenized rows directly without writing filter indices.
-Scratch space must also hold the baked dataset for an S3 or Hub output. The tool removes the directory
-when the bake ends. Its name comes from `--output`, so a rerun to the same
+`HF_DATASETS_CACHE`. For ordinary raw-text input the tokenize map drops a document whose text is missing, empty or
+not a string as it tokenizes the rest of its batch, so it writes no rejection rows and runs no filter pass; a split
+that loses every row still fails. Scratch space must also hold the baked dataset for an S3 or Hub output. The tool
+removes the directory when the bake ends. Its name comes from `--output`, so a rerun to the same
 output first removes the copies a killed bake left there. Completion-only labels are stored at the integer
 width of `input_ids` (`int32`).
 

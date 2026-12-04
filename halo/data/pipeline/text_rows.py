@@ -1,4 +1,4 @@
-"""Text row processors: the per-row chat render and tokenization a coordinated map runs over a text corpus."""
+"""Text row processors: the per-row and batched raw-text tokenization, and the per-row chat render."""
 
 import functools
 from collections.abc import Callable
@@ -180,3 +180,48 @@ def build_text_row_processor(
         return {"input_ids": ids, "attention_mask": [1] * len(ids)}
 
     return process_row
+
+
+def build_text_batch_processor(
+    tokenizer: PreTrainedTokenizer,
+    max_length: int,
+    text_field: str = "text",
+    append_eos: bool = True,
+    truncate: bool = True,
+) -> Callable[[dict[str, list]], dict[str, list]]:
+    """Batched row map for raw-text documents: one tokenizer call per batch, and only the documents that survive, so a
+    batch's output row count varies. The rows are the same as :func:`build_text_row_processor` emits before its
+    rejection rows are filtered: a trailing EOS per document, and the overflow left to the packing strategy when
+    ``truncate`` is off."""
+    eos_id = tokenizer.eos_token_id
+    add_eos = append_eos and eos_id is not None
+
+    def process_batch(batch: dict[str, list]) -> dict[str, list]:
+        texts = batch.get(text_field)
+        if texts is None:
+            return {"input_ids": [], "attention_mask": []}
+        kept = [index for index, text in enumerate(texts) if isinstance(text, str) and text]
+        if not kept:
+            return {"input_ids": [], "attention_mask": []}
+        encoded = tokenizer(
+            [texts[index] for index in kept],
+            add_special_tokens=False,
+            truncation=False,
+            return_attention_mask=False,
+        )["input_ids"]
+        input_ids, attention_mask = [], []
+        for ids in encoded:
+            # Reserve the last slot for EOS before appending, so an at/over-max_length doc keeps its EOS.
+            if truncate:
+                cap = max_length - 1 if add_eos else max_length
+                if len(ids) > cap:
+                    ids = ids[:cap]
+            if add_eos:
+                ids = ids + [eos_id]
+            if not ids:
+                continue
+            input_ids.append(ids)
+            attention_mask.append([1] * len(ids))
+        return {"input_ids": input_ids, "attention_mask": attention_mask}
+
+    return process_batch
