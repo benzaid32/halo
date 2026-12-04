@@ -5,12 +5,21 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
+import pyarrow as pa
 import torch
 from datasets import Dataset, Features, Value
 from jinja2 import TemplateError
 from PIL import UnidentifiedImageError
 from PIL.Image import DecompressionBombError
 from transformers import AutoConfig, PreTrainedTokenizer
+
+try:
+    import awkward as ak
+    import gigatoken
+except ImportError:
+    ak = None
+    gigatoken = None
 
 from halo.data.completion_spans import (
     PACKED_SPAN_POLICY,
@@ -246,12 +255,7 @@ def _tokenize_text_fast(
         return None
     if torch.distributed.is_available() and torch.distributed.is_initialized():
         return None
-    try:
-        import awkward as ak
-        import gigatoken
-        import numpy as np
-        import pyarrow as pa
-    except ImportError:
+    if gigatoken is None or ak is None:
         return None
     try:
         texts = dataset[config.text_field]
