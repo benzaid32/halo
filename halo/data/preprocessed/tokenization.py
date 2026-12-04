@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 import pyarrow as pa
+import tokenizers
 import torch
 from datasets import Dataset, Features, Value
 from jinja2 import TemplateError
@@ -270,7 +271,12 @@ def _tokenize_text_fast(
         kept = [index for index, text in enumerate(texts) if isinstance(text, str) and text]
         if not kept:
             return None
-        encoded = gigatoken.Tokenizer(tokenizer).encode_batch([texts[index] for index in kept])
+        parallelism = tokenizers.get_parallelism() if hasattr(tokenizers, "get_parallelism") else False
+        tokenizers.set_parallelism(True)
+        try:
+            encoded = gigatoken.Tokenizer(tokenizer).encode_batch([texts[index] for index in kept])
+        finally:
+            tokenizers.set_parallelism(parallelism)
         logger.info(f"[fast-text] encoded {len(encoded)} rows in {time.perf_counter() - began:.3f}s")
         lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
         flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
