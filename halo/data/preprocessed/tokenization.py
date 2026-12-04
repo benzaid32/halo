@@ -2,6 +2,7 @@
 
 import functools
 import logging
+import os
 import time
 from collections.abc import Callable
 from typing import Any
@@ -263,7 +264,11 @@ def _tokenize_text_fast(
     if gigatoken is None or ak is None:
         logger.info(f"[fast-text] skip imports gigatoken={gigatoken is not None} awkward={ak is not None}")
         return None
-    logger.info(f"[fast-text] enter rows={len(dataset)}")
+    logger.info(
+        f"[fast-text] enter rows={len(dataset)} cpu_count={os.cpu_count()} "
+        f"affinity={len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else None} "
+        f"worker={gigatoken._parallel.in_worker_process()}"
+    )
     began = time.perf_counter()
     try:
         texts = dataset[config.text_field]
