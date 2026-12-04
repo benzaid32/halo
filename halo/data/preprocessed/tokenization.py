@@ -284,7 +284,9 @@ def _tokenize_text_fast(
             texts_path = os.path.join(tmp, "texts.parquet")
             out_path = os.path.join(tmp, "tokens.arrow")
             Path(tokenizer_path).write_text(tokenizer.backend_tokenizer.to_str(), encoding="utf-8")
-            pa.table({"text": [texts[index] for index in kept]}).to_parquet(texts_path)
+            dataset.select(kept).select_columns([config.text_field]).rename_column(
+                config.text_field, "text"
+            ).to_parquet(texts_path)
             try:
                 subprocess.run(
                     [sys.executable, str(script), tokenizer_path, texts_path, out_path, str(tokenizer.eos_token_id)],
