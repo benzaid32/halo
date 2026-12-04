@@ -280,9 +280,7 @@ def _tokenize_text_fast(
         expanded[is_eos] = tokenizer.eos_token_id
         expanded[~is_eos] = flat
         list_offsets = pa.array(offsets.astype(np.int32), type=pa.int32())
-        input_ids = pa.ListArray.from_arrays(
-            list_offsets, pa.array(expanded.astype(np.int32), type=pa.int32())
-        )
+        input_ids = pa.ListArray.from_arrays(list_offsets, pa.array(expanded.astype(np.int32), type=pa.int32()))
         attention_mask = pa.ListArray.from_arrays(
             list_offsets, pa.array(np.ones(total, dtype=np.int8), type=pa.int8())
         )
