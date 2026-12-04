@@ -229,6 +229,65 @@ def _bake_labels(
     )
 
 
+def _tokenize_text_fast(
+    dataset: Dataset,
+    tokenizer: PreTrainedTokenizer,
+    config: PreprocessingConfig,
+) -> Dataset | None:
+    """Whole-split raw-text tokenization through gigatoken's Rust batch encoder.
+
+    Only the untruncated packed-text path: one native batch call replaces the per-batch HF calls and the
+    ``datasets`` writer, and the EOS/attention-mask columns are assembled directly as Arrow. The rows are
+    exactly what :func:`build_text_batch_processor` emits (same kept-row filter, trailing EOS, no truncation).
+    Returns ``None`` when the optional dependency, the tokenizer, or the split shape is unsupported, so the
+    caller falls back to the reference map.
+    """
+    if not config.pack_sequences or not config.append_eos or tokenizer.eos_token_id is None:
+        return None
+    if torch.distributed.is_available() and torch.distributed.is_initialized():
+        return None
+    try:
+        import awkward as ak
+        import gigatoken
+        import numpy as np
+        import pyarrow as pa
+    except ImportError:
+        return None
+    try:
+        texts = dataset[config.text_field]
+        kept = [index for index, text in enumerate(texts) if isinstance(text, str) and text]
+        if not kept:
+            return None
+        encoded = gigatoken.Tokenizer(tokenizer).encode_batch([texts[index] for index in kept])
+        lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
+        flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
+        if len(lengths) != len(kept):
+            return None
+        # Every kept document gets its trailing EOS, so no row can come out empty: reserve one slot per row.
+        new_lengths = lengths + 1
+        offsets = np.zeros(len(new_lengths) + 1, dtype=np.int64)
+        np.cumsum(new_lengths, out=offsets[1:])
+        total = int(offsets[-1])
+        if total >= 2**31:
+            return None
+        is_eos = np.zeros(total, dtype=bool)
+        is_eos[offsets[1:] - 1] = True
+        expanded = np.empty(total, dtype=np.uint32)
+        expanded[is_eos] = tokenizer.eos_token_id
+        expanded[~is_eos] = flat
+        list_offsets = pa.array(offsets.astype(np.int32), type=pa.int32())
+        input_ids = pa.ListArray.from_arrays(
+            list_offsets, pa.array(expanded.astype(np.int32), type=pa.int32())
+        )
+        attention_mask = pa.ListArray.from_arrays(
+            list_offsets, pa.array(np.ones(total, dtype=np.int8), type=pa.int8())
+        )
+        return Dataset(pa.table({"input_ids": input_ids, "attention_mask": attention_mask}))
+    except Exception as exc:  # optional path: an unsupported tokenizer or shape falls back to the reference map
+        logger.warning(f"Falling back to the reference text tokenizer: {type(exc).__name__}: {exc}")
+        return None
+
+
 def tokenize_dataset(
     dataset: Dataset,
     tokenizer: PreTrainedTokenizer,
@@ -241,6 +300,7 @@ def tokenize_dataset(
     Refuses ``reasoning_effort_field`` under a template that renders no level, as run setup does, since a run training
     the baked rows renders none of them."""
     reject_unrendered_reasoning_effort(tokenizer, config.reasoning_effort_field)
+    hf_tokenizer = tokenizer
     tokenizer = resolve_tokenizer_backend(tokenizer, config.tokenizer_backend)
     if config.mode != "text" and eos_token_ids is None:
         eos_token_ids = resolve_label_eos_token_ids(config, tokenizer)
@@ -252,24 +312,26 @@ def tokenize_dataset(
     )
     context = f"tokenization of '{split_name}' (rows over max_length={config.max_length})"
     if config.mode == "text":
-        tokenized = coordinated_map(
-            dataset,
-            build_text_batch_processor(
-                tokenizer=tokenizer,
-                max_length=config.max_length,
-                text_field=config.text_field,
-                append_eos=config.append_eos,
-                truncate=not config.pack_sequences,
-            ),
-            desc=f"tokenizing {split_name}",
-            num_proc=resolve_map_num_proc(config.num_proc),
-            # Every source column goes, as at runtime: a source `labels` column would otherwise be baked as targets.
-            remove_columns=list(dataset.column_names),
-            batched=True,
-            batch_size=_TEXT_TOKENIZE_BATCH_SIZE,
-            writer_batch_size=_TEXT_TOKENIZE_WRITER_BATCH_SIZE,
-            features=_TEXT_TOKEN_FEATURES,
-        )
+        tokenized = _tokenize_text_fast(dataset, hf_tokenizer, config)
+        if tokenized is None:
+            tokenized = coordinated_map(
+                dataset,
+                build_text_batch_processor(
+                    tokenizer=tokenizer,
+                    max_length=config.max_length,
+                    text_field=config.text_field,
+                    append_eos=config.append_eos,
+                    truncate=not config.pack_sequences,
+                ),
+                desc=f"tokenizing {split_name}",
+                num_proc=resolve_map_num_proc(config.num_proc),
+                # Every source column goes, as at runtime: a source `labels` column would otherwise be baked as targets.
+                remove_columns=list(dataset.column_names),
+                batched=True,
+                batch_size=_TEXT_TOKENIZE_BATCH_SIZE,
+                writer_batch_size=_TEXT_TOKENIZE_WRITER_BATCH_SIZE,
+                features=_TEXT_TOKEN_FEATURES,
+            )
         tokenized = _drop_rejected_rows(
             tokenized,
             config,
