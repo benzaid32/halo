@@ -253,18 +253,17 @@ def _tokenize_text_fast(
     caller falls back to the reference map.
     """
     if not config.pack_sequences or not config.append_eos or tokenizer.eos_token_id is None:
-        print(
-            f"[fast-text] skip pack={config.pack_sequences} eos={config.append_eos} eos_id={tokenizer.eos_token_id}",
-            flush=True,
+        logger.info(
+            f"[fast-text] skip pack={config.pack_sequences} eos={config.append_eos} eos_id={tokenizer.eos_token_id}"
         )
         return None
     if torch.distributed.is_available() and torch.distributed.is_initialized():
-        print("[fast-text] skip distributed", flush=True)
+        logger.info("[fast-text] skip distributed")
         return None
     if gigatoken is None or ak is None:
-        print(f"[fast-text] skip imports gigatoken={gigatoken is not None} awkward={ak is not None}", flush=True)
+        logger.info(f"[fast-text] skip imports gigatoken={gigatoken is not None} awkward={ak is not None}")
         return None
-    print(f"[fast-text] enter rows={len(dataset)}", flush=True)
+    logger.info(f"[fast-text] enter rows={len(dataset)}")
     began = time.perf_counter()
     try:
         texts = dataset[config.text_field]
@@ -272,7 +271,7 @@ def _tokenize_text_fast(
         if not kept:
             return None
         encoded = gigatoken.Tokenizer(tokenizer).encode_batch([texts[index] for index in kept])
-        print(f"[fast-text] encoded {len(encoded)} rows in {time.perf_counter() - began:.3f}s", flush=True)
+        logger.info(f"[fast-text] encoded {len(encoded)} rows in {time.perf_counter() - began:.3f}s")
         lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
         flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
         if len(lengths) != len(kept):
@@ -296,8 +295,7 @@ def _tokenize_text_fast(
         )
         return Dataset(pa.table({"input_ids": input_ids, "attention_mask": attention_mask}))
     except Exception as exc:  # optional path: an unsupported tokenizer or shape falls back to the reference map
-        print(f"[fast-text] error {type(exc).__name__}: {exc}", flush=True)
-        logger.warning(f"Falling back to the reference text tokenizer: {type(exc).__name__}: {exc}")
+        logger.warning(f"[fast-text] error {type(exc).__name__}: {exc}")
         return None
 
 
