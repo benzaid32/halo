@@ -18,7 +18,7 @@ import pyarrow as pa
 def main() -> None:
     tokenizer_path, texts_path, out_path, eos_id = sys.argv[1:5]
     eos = int(eos_id)
-    native = gigatoken.Tokenizer.from_json(tokenizer_path)
+    native = gigatoken.Tokenizer(tokenizer_path)
     encoded = native.encode_files(texts_path, parallel=True)
     lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
     flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
