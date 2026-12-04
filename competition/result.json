@@ -1,11 +1,11 @@
 {
- "row": "qwen3-4b-tokenization-cpu16",
+ "row": "nemotron-3.5-lightning-tokenization-cpu16",
  "method": "tokenization",
  "launcher": "preparation",
  "unit": "text-tokens",
  "model": {
-  "id": "Qwen/Qwen3-4B-Instruct-2507",
-  "revision": "cdbee75f17c01a7cc42f958dc650907174af0554"
+  "id": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+  "revision": "a9904d24bcc1d289a1950fa9d2b978c47cf903b9"
  },
  "cpus_pinned": [
   0,
@@ -27,9 +27,9 @@
  ],
  "warm_up": "run",
  "base_commit": "e4048dd7cbbfbc71dacf58281fa0f9063675af9f",
- "head_commit": "1853edf32231d0edafd574b675a8636bbed787c7",
+ "head_commit": "d0a508691c77699b0a172a77af5d0a9777a88f53",
  "head": {
-  "commit": "1853edf32231d0edafd574b675a8636bbed787c7",
+  "commit": "d0a508691c77699b0a172a77af5d0a9777a88f53",
   "modified": false,
   "changes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
  },
@@ -140,54 +140,54 @@
    "fit_problems": [],
    "base_fits": true,
    "head_fits": true,
-   "base_rate": 3008125.6084946413,
+   "base_rate": 3199000.9241864625,
    "base_repeats": [
-    3008125.6084946413,
-    3289212.5303308996,
-    2978542.959883913
+    3199000.9241864625,
+    3158172.338494564,
+    3571044.5832027053
    ],
    "base_launches": [
     {
-     "tokens_per_second": 3008125.6084946413,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/base-1"
+     "tokens_per_second": 3199000.9241864625,
+     "dir": "/tmp/tmpbixa0zzj/artifacts/comparison/sample/base-1"
     },
     {
-     "tokens_per_second": 3289212.5303308996,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/base-2"
+     "tokens_per_second": 3158172.338494564,
+     "dir": "/tmp/tmpbixa0zzj/artifacts/comparison/sample/base-2"
     },
     {
-     "tokens_per_second": 2978542.959883913,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/base-3"
+     "tokens_per_second": 3571044.5832027053,
+     "dir": "/tmp/tmpbixa0zzj/artifacts/comparison/sample/base-3"
     }
    ],
-   "head_rate": 12169157.381668974,
+   "head_rate": 10982515.023681048,
    "head_repeats": [
-    12112589.34178345,
-    12429574.936810976,
-    12169157.381668974
+    10638626.886562072,
+    10982515.023681048,
+    11031453.925581919
    ],
    "head_launches": [
     {
-     "tokens_per_second": 12112589.34178345,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/head-1"
+     "tokens_per_second": 10638626.886562072,
+     "dir": "/tmp/tmpbixa0zzj/artifacts/comparison/sample/head-1"
     },
     {
-     "tokens_per_second": 12429574.936810976,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/head-2"
+     "tokens_per_second": 10982515.023681048,
+     "dir": "/tmp/tmpbixa0zzj/artifacts/comparison/sample/head-2"
     },
     {
-     "tokens_per_second": 12169157.381668974,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/head-3"
+     "tokens_per_second": 11031453.925581919,
+     "dir": "/tmp/tmpbixa0zzj/artifacts/comparison/sample/head-3"
     }
    ],
-   "noise_margin": 0.062468096368408874,
+   "noise_margin": 0.08815049595831465,
    "within_noise": false,
-   "speedup": 4.045428604212706,
+   "speedup": 3.433107799577773,
    "checks": {
     "inputs": {
      "pass": true,
      "base": {
-      "tokenizer_sha256": "41e00eccf531cffc2e562d38bdd879d41e5044ea279af5b73c6a32aabcc8fe04",
+      "tokenizer_sha256": "09cb931bc995f3c3241983c8f224d7a0ba02a985f529216f32ebc1866f8d6ae1",
       "sample_sha256": "6c28be092469c33d983d50786511908b4a77261e8dda3c677e8c2d04f1889bcf",
       "workers": 16,
       "cpus_pinned": [
@@ -222,14 +222,14 @@
   }
  ],
  "verdict": {
-  "gain": 4.045428604212706,
+  "gain": 3.433107799577773,
   "points_measured": 1,
   "points_outside_noise": 1,
   "points_fit_on_head_only": [],
   "failed": [],
   "pass": true
  },
- "wall_seconds": 562.1,
- "launch_seconds": 395.1,
+ "wall_seconds": 588.9,
+ "launch_seconds": 450.4,
  "launches": 8
 }
