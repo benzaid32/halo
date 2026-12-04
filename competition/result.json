@@ -1,11 +1,11 @@
 {
- "row": "qwen3-4b-tokenization-cpu16",
+ "row": "gpt-oss-20b-tokenization-cpu16",
  "method": "tokenization",
  "launcher": "preparation",
  "unit": "text-tokens",
  "model": {
-  "id": "Qwen/Qwen3-4B-Instruct-2507",
-  "revision": "cdbee75f17c01a7cc42f958dc650907174af0554"
+  "id": "openai/gpt-oss-20b",
+  "revision": "6cee5e81ee83917806bbde320786a8fb61efebee"
  },
  "cpus_pinned": [
   0,
@@ -27,9 +27,9 @@
  ],
  "warm_up": "run",
  "base_commit": "e4048dd7cbbfbc71dacf58281fa0f9063675af9f",
- "head_commit": "1853edf32231d0edafd574b675a8636bbed787c7",
+ "head_commit": "d0a508691c77699b0a172a77af5d0a9777a88f53",
  "head": {
-  "commit": "1853edf32231d0edafd574b675a8636bbed787c7",
+  "commit": "d0a508691c77699b0a172a77af5d0a9777a88f53",
   "modified": false,
   "changes_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
  },
@@ -140,54 +140,54 @@
    "fit_problems": [],
    "base_fits": true,
    "head_fits": true,
-   "base_rate": 3008125.6084946413,
+   "base_rate": 3732270.6366677983,
    "base_repeats": [
-    3008125.6084946413,
-    3289212.5303308996,
-    2978542.959883913
+    3354750.4988287617,
+    3732270.6366677983,
+    3793241.103661935
    ],
    "base_launches": [
     {
-     "tokens_per_second": 3008125.6084946413,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/base-1"
+     "tokens_per_second": 3354750.4988287617,
+     "dir": "/tmp/tmpa08nxtxa/artifacts/comparison/sample/base-1"
     },
     {
-     "tokens_per_second": 3289212.5303308996,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/base-2"
+     "tokens_per_second": 3732270.6366677983,
+     "dir": "/tmp/tmpa08nxtxa/artifacts/comparison/sample/base-2"
     },
     {
-     "tokens_per_second": 2978542.959883913,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/base-3"
+     "tokens_per_second": 3793241.103661935,
+     "dir": "/tmp/tmpa08nxtxa/artifacts/comparison/sample/base-3"
     }
    ],
-   "head_rate": 12169157.381668974,
+   "head_rate": 11366887.217486711,
    "head_repeats": [
-    12112589.34178345,
-    12429574.936810976,
-    12169157.381668974
+    11789407.116109155,
+    11366887.217486711,
+    10785668.94650246
    ],
    "head_launches": [
     {
-     "tokens_per_second": 12112589.34178345,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/head-1"
+     "tokens_per_second": 11789407.116109155,
+     "dir": "/tmp/tmpa08nxtxa/artifacts/comparison/sample/head-1"
     },
     {
-     "tokens_per_second": 12429574.936810976,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/head-2"
+     "tokens_per_second": 11366887.217486711,
+     "dir": "/tmp/tmpa08nxtxa/artifacts/comparison/sample/head-2"
     },
     {
-     "tokens_per_second": 12169157.381668974,
-     "dir": "/tmp/tmpzff_9lzd/artifacts/comparison/sample/head-3"
+     "tokens_per_second": 10785668.94650246,
+     "dir": "/tmp/tmpa08nxtxa/artifacts/comparison/sample/head-3"
     }
    ],
-   "noise_margin": 0.062468096368408874,
+   "noise_margin": 0.1766073948657736,
    "within_noise": false,
-   "speedup": 4.045428604212706,
+   "speedup": 3.0455688571488913,
    "checks": {
     "inputs": {
      "pass": true,
      "base": {
-      "tokenizer_sha256": "41e00eccf531cffc2e562d38bdd879d41e5044ea279af5b73c6a32aabcc8fe04",
+      "tokenizer_sha256": "5d166cf76a735006c818d9bbd4e4052ec03011c243969a1b6d6697685bc77b70",
       "sample_sha256": "6c28be092469c33d983d50786511908b4a77261e8dda3c677e8c2d04f1889bcf",
       "workers": 16,
       "cpus_pinned": [
@@ -222,14 +222,14 @@
   }
  ],
  "verdict": {
-  "gain": 4.045428604212706,
+  "gain": 3.0455688571488917,
   "points_measured": 1,
   "points_outside_noise": 1,
   "points_fit_on_head_only": [],
   "failed": [],
   "pass": true
  },
- "wall_seconds": 562.1,
- "launch_seconds": 395.1,
+ "wall_seconds": 469.2,
+ "launch_seconds": 381.5,
  "launches": 8
 }
