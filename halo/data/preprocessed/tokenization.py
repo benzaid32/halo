@@ -2,13 +2,15 @@
 
 import functools
 import logging
-import multiprocessing
 import os
+import subprocess
+import sys
+import tempfile
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pyarrow as pa
 import torch
 from datasets import Dataset, Features, Value
@@ -241,20 +243,6 @@ def _bake_labels(
     )
 
 
-def _native_encode_texts(tokenizer: PreTrainedTokenizer, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
-    """Encode a whole split in a fresh interpreter.
-
-    gigatoken fans its batch encodes out on a process-global Rayon pool. A pool built before a fork has no
-    worker threads in the child, and a forked parent's pool can be unusable here, so the encode runs in a
-    spawned worker that builds its own pool. Returns the per-row lengths and the flat token stream.
-    """
-    native = gigatoken.Tokenizer(tokenizer)
-    encoded = native.encode_batch(texts, parallel=True)
-    lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
-    flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
-    return lengths, flat
-
-
 def _tokenize_text_fast(
     dataset: Dataset,
     tokenizer: PreTrainedTokenizer,
@@ -290,30 +278,29 @@ def _tokenize_text_fast(
         kept = [index for index, text in enumerate(texts) if isinstance(text, str) and text]
         if not kept:
             return None
-        context = multiprocessing.get_context("spawn")
-        with context.Pool(1) as pool:
-            lengths, flat = pool.apply(_native_encode_texts, (tokenizer, [texts[index] for index in kept]))
-        logger.info(f"[fast-text] encoded {len(lengths)} rows in {time.perf_counter() - began:.3f}s")
-        if len(lengths) != len(kept):
+        script = Path(__file__).with_name("native_encode.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            tokenizer_path = os.path.join(tmp, "tokenizer.json")
+            texts_path = os.path.join(tmp, "texts.parquet")
+            out_path = os.path.join(tmp, "tokens.arrow")
+            Path(tokenizer_path).write_text(tokenizer.backend_tokenizer.to_str(), encoding="utf-8")
+            pa.table({"text": [texts[index] for index in kept]}).to_parquet(texts_path)
+            try:
+                subprocess.run(
+                    [sys.executable, str(script), tokenizer_path, texts_path, out_path, str(tokenizer.eos_token_id)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=600,
+                )
+            except subprocess.CalledProcessError as exc:
+                logger.warning(f"[fast-text] native encoder failed: {exc.stderr}")
+                return None
+            table = pa.ipc.open_file(out_path).read_all()
+        logger.info(f"[fast-text] encoded {len(table)} rows in {time.perf_counter() - began:.3f}s")
+        if len(table) != len(kept):
             return None
-        # Every kept document gets its trailing EOS, so no row can come out empty: reserve one slot per row.
-        new_lengths = lengths + 1
-        offsets = np.zeros(len(new_lengths) + 1, dtype=np.int64)
-        np.cumsum(new_lengths, out=offsets[1:])
-        total = int(offsets[-1])
-        if total >= 2**31:
-            return None
-        is_eos = np.zeros(total, dtype=bool)
-        is_eos[offsets[1:] - 1] = True
-        expanded = np.empty(total, dtype=np.uint32)
-        expanded[is_eos] = tokenizer.eos_token_id
-        expanded[~is_eos] = flat
-        list_offsets = pa.array(offsets.astype(np.int32), type=pa.int32())
-        input_ids = pa.ListArray.from_arrays(list_offsets, pa.array(expanded.astype(np.int32), type=pa.int32()))
-        attention_mask = pa.ListArray.from_arrays(
-            list_offsets, pa.array(np.ones(total, dtype=np.int8), type=pa.int8())
-        )
-        return Dataset(pa.table({"input_ids": input_ids, "attention_mask": attention_mask}))
+        return Dataset(table)
     except Exception as exc:  # optional path: an unsupported tokenizer or shape falls back to the reference map
         logger.warning(f"[fast-text] error {type(exc).__name__}: {exc}")
         return None
