@@ -10,6 +10,7 @@
 - Team lead: @benzaid32
 - Branch of the public fork that holds the final code: `opt-gpt-oss`
 - Writeup: <https://huggingface.co/spaces/benzaid/halo-tokenization>
+- Live demo: <https://boite412--halo-tokenize-demo.us-east.modal.run>
 
 ## What changed and why
 
@@ -46,7 +47,7 @@ The row is CPU-only: 16 pinned CPUs, 1 declared GPU (idle), recorded hardware H1
 
 ## What it builds on
 
-Nothing beyond the Halo base commit and the libraries and data named in the writeup: Hugging Face `datasets`, `tokenizers` and `transformers`, the GPT-OSS-20B tokenizer, FineWeb-Edu `sample-10BT`, the `gigatoken` native Rust batch encoder, and `awkward`, `pyarrow` and `numpy` for the Arrow assembly. Modal ran the official image.
+Nothing beyond the Halo base commit and the libraries and data named in the writeup: Hugging Face `datasets`, `tokenizers` and `transformers`, the GPT-OSS-20B tokenizer, FineWeb-Edu `sample-10BT`, the `gigatoken` native Rust batch encoder, and `awkward`, `pyarrow` and `numpy` for the Arrow assembly. Modal ran the official image and hosts the live demo.
 
 ## Limits
 
