@@ -5,6 +5,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+import pyarrow.compute as pc
 import torch
 from datasets import Dataset, Features
 from jinja2 import TemplateError
@@ -42,6 +43,7 @@ from halo.model_loading.tokenizer_setup import (
     reject_unrendered_reasoning_effort,
     resolve_tokenizer,
 )
+from halo.runtime.ranks import is_multi_rank_run
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +105,22 @@ def resolve_label_eos_token_ids(config: PreprocessingConfig, tokenizer: PreTrain
     return resolve_eos_token_ids(tokenizer, hf_config, generation_config)
 
 
+def _has_only_valid_text_rows(source: Dataset, tokenized: Dataset) -> bool:
+    """Prove the raw-text filter is an identity from its all-ones masks and single-zero rejection marker."""
+    # Every rank must enter a collective filter, even where its own rows are all valid.
+    if is_multi_rank_run() or not len(tokenized) or tokenized.list_indexes():
+        return False
+    # A format or a retained source feature type can change how the row predicate sees these columns.
+    if source.format["type"] is not None or not {"input_ids", "attention_mask"}.isdisjoint(source.column_names):
+        return False
+    for masks in tokenized.data.column("attention_mask").iterchunks():
+        if len(masks):
+            shortest = pc.min(pc.list_value_length(masks)).as_py()
+            if shortest == 0 or (shortest == 1 and pc.min(pc.list_element(masks, 0)).as_py() == 0):
+                return False
+    return True
+
+
 def _drop_rejected_rows(
     tokenized: Dataset,
     config: PreprocessingConfig,
@@ -111,15 +129,17 @@ def _drop_rejected_rows(
     stage: str,
     cause: str,
     context: str,
+    all_rows_valid: bool = False,
 ) -> Dataset:
     """Refuses a split that lost every row: a config error, and ``cause`` names the ones that apply to ``stage``."""
     original_len = len(tokenized)
-    tokenized = coordinated_filter(
-        tokenized,
-        is_valid_example,
-        desc=f"filtering {split_name}",
-        num_proc=resolve_map_num_proc(config.num_proc),
-    )
+    if not all_rows_valid:
+        tokenized = coordinated_filter(
+            tokenized,
+            is_valid_example,
+            desc=f"filtering {split_name}",
+            num_proc=resolve_map_num_proc(config.num_proc),
+        )
     filtered_len = len(tokenized)
 
     if original_len > 0 and filtered_len == 0:
@@ -249,6 +269,7 @@ def tokenize_dataset(
             "assistant_message_template that does not match the rendered assistant turn"
         ),
         context=f"tokenization of '{split_name}' (rows over max_length={config.max_length})",
+        all_rows_valid=config.mode == "text" and _has_only_valid_text_rows(dataset, tokenized),
     )
     tokenized = _bake_labels(tokenized, tokenizer, config, split_name, eos_token_ids)
     _reject_fully_masked_labels(tokenized, split_name)

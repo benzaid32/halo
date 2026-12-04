@@ -15,6 +15,7 @@ from halo.data.preprocessed.metadata import PreprocessingConfig
 from halo.data.preprocessed.tokenization import tokenize_dataset, tokenize_vlm_dataset
 from halo.data.turn_markers import resolve_eos_token_ids
 from scripts.training.grpo.online import build_rlvr_row_fn
+from tests.common.tiny_models import word_level_tokenizer
 from tests.common.vlm_fakes import FakeVLMProcessorBase
 
 
@@ -163,24 +164,24 @@ def test_map_and_filter_survives_all_rejected_writer_batch():
 
 
 def test_tokenize_dataset_text_mode_survives_all_rejected_writer_batch():
-    """The same writer-batch shape through the preprocessing text path, where build_text_row_processor rejects empty
-    documents."""
+    """A worker receiving empty documents first must still write its later tokenized documents."""
     dataset = Dataset.from_dict({"text": [""] * _NUM_REJECTED + ["a few real words here"] * _NUM_VALID})
     config = PreprocessingConfig(model_name_or_path="fake/model", mode="text", max_length=16, num_proc=2)
 
-    tokenized = tokenize_dataset(dataset, _WordTokenizer(), config)
+    tokenized = tokenize_dataset(dataset, word_level_tokenizer(["a", "few", "real", "words", "here"]), config)
 
     assert len(tokenized) == _NUM_VALID
     for row in tokenized.select(range(0, len(tokenized), 100)):
-        assert row["input_ids"] and all(row["attention_mask"])
+        assert row == {"input_ids": [2, 3, 4, 5, 6, 1], "attention_mask": [1] * 6}
 
 
-def test_tokenize_dataset_all_rejected_still_fails_loud():
+@pytest.mark.parametrize("texts", [["", None], [17, 23]], ids=["empty-and-null", "non-strings"])
+def test_tokenize_dataset_all_rejected_still_fails_loud(texts):
     """A split whose every row is rejected raises and does not train on nothing."""
-    dataset = Dataset.from_dict({"text": ["", "", ""]})
+    dataset = Dataset.from_dict({"text": texts})
     config = PreprocessingConfig(model_name_or_path="fake/model", mode="text", max_length=16, num_proc=1)
     with pytest.raises(ValueError, match="Every example in the 'train' split was dropped"):
-        tokenize_dataset(dataset, _WordTokenizer(), config)
+        tokenize_dataset(dataset, word_level_tokenizer(), config)
 
 
 def test_map_and_filter_survives_all_rejected_string_writer_batch():

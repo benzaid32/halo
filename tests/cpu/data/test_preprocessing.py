@@ -9,6 +9,7 @@ from dataclasses import asdict
 import pytest
 from datasets import Dataset, load_from_disk
 from huggingface_hub.errors import EntryNotFoundError
+from tokenizers.processors import TemplateProcessing
 
 from halo.data.chat_render import resolve_final_turn_closers
 from halo.data.preprocessed import metadata as mod
@@ -31,6 +32,7 @@ from halo.data.turn_markers import resolve_eos_token_ids
 from tests.common.effort_templates import LEVEL_LINES, QWEN3_6_EFFORT_TEMPLATE
 from tests.common.models import QWEN3_0_6B
 from tests.common.open_turn_templates import GLM_ANSWER_CLOSER, load_open_turn_tokenizer
+from tests.common.tiny_models import word_level_tokenizer
 from tests.common.tokenizers import load_cached_tokenizer, resolve_cached_eos_token_ids
 
 
@@ -109,6 +111,39 @@ def test_tokenize_dataset():
     assert len(row["input_ids"]) == len(row["attention_mask"])
 
     print("  tokenize_dataset: PASSED")
+
+
+@pytest.mark.parametrize(
+    ("append_eos", "eos_token", "pack_sequences", "expected_ids"),
+    [
+        pytest.param(True, "<eos>", False, [[3, 1], [1], [2, 3, 1], [4, 1]], id="reserve-eos"),
+        pytest.param(False, "<eos>", False, [[3], [2, 3, 4], [4]], id="eos-disabled"),
+        pytest.param(True, None, False, [[3], [2, 3, 4], [4]], id="tokenizer-without-eos"),
+        pytest.param(True, "<eos>", True, [[3, 1], [1], [2, 3, 4, 2, 1], [4, 1]], id="keep-overflow-for-packing"),
+    ],
+)
+def test_tokenize_dataset_raw_text(append_eos, eos_token, pack_sequences, expected_ids, tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_DATASETS_CACHE", str(tmp_path))
+    tokenizer = word_level_tokenizer(["red", "blue", "green"])
+    # Raw documents keep their prefix and have their own EOS policy, regardless of the tokenizer's defaults.
+    tokenizer.truncation_side = "left"
+    tokenizer.backend_tokenizer.post_processor = TemplateProcessing(single="$A <eos>", special_tokens=[("<eos>", 1)])
+    tokenizer.eos_token = eos_token
+    bodies = [None, "blue", "", " \t", "red blue green red", "green"]
+    dataset = Dataset.from_dict({"body": bodies, "labels": [[-100]] * len(bodies)})
+    config = PreprocessingConfig(
+        model_name_or_path="local",
+        mode="text",
+        text_field="body",
+        max_length=3,
+        append_eos=append_eos,
+        pack_sequences=pack_sequences,
+        num_proc=1,
+    )
+
+    tokenized = tokenize_dataset(dataset, tokenizer, config)
+
+    assert tokenized[:] == {"input_ids": expected_ids, "attention_mask": [[1] * len(ids) for ids in expected_ids]}
 
 
 def test_the_bake_renders_each_rows_level():
