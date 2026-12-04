@@ -3,6 +3,7 @@
 import functools
 import logging
 import os
+import tempfile
 import time
 from collections.abc import Callable
 from typing import Any
@@ -277,8 +278,15 @@ def _tokenize_text_fast(
             return None
         native = gigatoken.Tokenizer(tokenizer)
         logger.info(f"[fast-text] built native in {time.perf_counter() - began:.3f}s")
-        encoded = native.encode_batch([texts[index] for index in kept], parallel=True)
-        logger.info(f"[fast-text] encoded {len(encoded)} rows in {time.perf_counter() - began:.3f}s")
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "text.parquet")
+                pa.table({"text": [texts[index] for index in kept]}).to_parquet(path)
+                encoded = native.encode_files(path)
+            logger.info(f"[fast-text] encode_files {len(encoded)} rows in {time.perf_counter() - began:.3f}s")
+        except Exception:
+            encoded = native.encode_batch([texts[index] for index in kept], parallel=True)
+            logger.info(f"[fast-text] encode_batch {len(encoded)} rows in {time.perf_counter() - began:.3f}s")
         lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
         flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
         if len(lengths) != len(kept):
