@@ -58,7 +58,7 @@ run:
   config: "scripts/benchmarks/reference/configs/preparation-fineweb-edu.yaml"
   gpus: 1
   hardware: "H100"
-  minutes: null     # measured cold next
+  minutes: 2.5
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
