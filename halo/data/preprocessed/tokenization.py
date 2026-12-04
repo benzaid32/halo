@@ -2,8 +2,8 @@
 
 import functools
 import logging
+import multiprocessing
 import os
-import tempfile
 import time
 from collections.abc import Callable
 from typing import Any
@@ -241,6 +241,20 @@ def _bake_labels(
     )
 
 
+def _native_encode_texts(tokenizer: PreTrainedTokenizer, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Encode a whole split in a fresh interpreter.
+
+    gigatoken fans its batch encodes out on a process-global Rayon pool. A pool built before a fork has no
+    worker threads in the child, and a forked parent's pool can be unusable here, so the encode runs in a
+    spawned worker that builds its own pool. Returns the per-row lengths and the flat token stream.
+    """
+    native = gigatoken.Tokenizer(tokenizer)
+    encoded = native.encode_batch(texts, parallel=True)
+    lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
+    flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
+    return lengths, flat
+
+
 def _tokenize_text_fast(
     dataset: Dataset,
     tokenizer: PreTrainedTokenizer,
@@ -276,19 +290,10 @@ def _tokenize_text_fast(
         kept = [index for index, text in enumerate(texts) if isinstance(text, str) and text]
         if not kept:
             return None
-        native = gigatoken.Tokenizer(tokenizer)
-        logger.info(f"[fast-text] built native in {time.perf_counter() - began:.3f}s")
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                path = os.path.join(tmp, "text.parquet")
-                pa.table({"text": [texts[index] for index in kept]}).to_parquet(path)
-                encoded = native.encode_files(path)
-            logger.info(f"[fast-text] encode_files {len(encoded)} rows in {time.perf_counter() - began:.3f}s")
-        except Exception:
-            encoded = native.encode_batch([texts[index] for index in kept], parallel=True)
-            logger.info(f"[fast-text] encode_batch {len(encoded)} rows in {time.perf_counter() - began:.3f}s")
-        lengths = ak.to_numpy(ak.num(encoded, axis=1)).astype(np.int64)
-        flat = ak.to_numpy(ak.flatten(encoded)).astype(np.uint32)
+        context = multiprocessing.get_context("spawn")
+        with context.Pool(1) as pool:
+            lengths, flat = pool.apply(_native_encode_texts, (tokenizer, [texts[index] for index in kept]))
+        logger.info(f"[fast-text] encoded {len(lengths)} rows in {time.perf_counter() - began:.3f}s")
         if len(lengths) != len(kept):
             return None
         # Every kept document gets its trailing EOS, so no row can come out empty: reserve one slot per row.
